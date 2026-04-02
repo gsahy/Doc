@@ -1,0 +1,325 @@
+// OBIS Platform — Prisma Schema
+// 对应白皮书 Section 4–5 的数据模型
+//
+// 运行方式:
+//   npx prisma migrate dev --name init
+//   npx prisma generate
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── 租户 & 用户 ────────────────────────────────
+
+model Tenant {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  users      User[]
+  workspaces ProductWorkspace[]
+  factories  Factory[]
+}
+
+model User {
+  id         String     @id @default(uuid())
+  tenantId   String
+  email      String     @unique
+  tenantRole TenantRole @default(NORMAL_USER)
+  createdAt  DateTime   @default(now())
+
+  tenant             Tenant             @relation(fields: [tenantId], references: [id])
+  workspaceMemberships WorkspaceMember[]
+}
+
+enum TenantRole {
+  TENANT_ADMIN
+  KEY_MANAGER
+  PRODUCT_MANAGER
+  FACTORY_MANAGER
+  NORMAL_USER
+}
+
+// ── 产品工作空间 ────────────────────────────────
+
+model ProductWorkspace {
+  id          String               @id @default(uuid())
+  tenantId    String
+  name        String
+  description String?
+  environment WorkspaceEnvironment @default(PRODUCTION)
+  createdBy   String
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  // Governance Policy（内嵌 JSON，强制执行）
+  maxQuantityPerBatch  Int     @default(1000)
+  batchValidityDays    Int     @default(30)
+  versionApprovalMode  String  @default("manual")
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id])
+  members         WorkspaceMember[]
+  firmwareAssets  FirmwareAsset[]
+  cryptoAssets    CryptoAsset[]
+  deviceConfigs   DeviceConfig[]
+  productVersions ProductVersion[]
+  batches         ProductionBatch[]
+
+  @@index([tenantId])
+}
+
+enum WorkspaceEnvironment {
+  PRODUCTION
+  TESTING
+}
+
+model WorkspaceMember {
+  id          String        @id @default(uuid())
+  workspaceId String
+  userId      String
+  role        WorkspaceRole
+  invitedBy   String
+  invitedAt   DateTime      @default(now())
+
+  workspace ProductWorkspace @relation(fields: [workspaceId], references: [id])
+  user      User             @relation(fields: [userId], references: [id])
+
+  @@unique([workspaceId, userId])
+}
+
+enum WorkspaceRole {
+  RESOURCE_MANAGER
+  VERSION_MANAGER
+  BATCH_MANAGER
+  NORMAL_MEMBER
+}
+
+// ── 数字资产 ───────────────────────────────────
+
+model FirmwareAsset {
+  id          String   @id @default(uuid())
+  workspaceId String
+  name        String
+  version     String
+  checksum    String   // SHA-256: 格式
+  storageUrl  String   // S3/MinIO 路径
+  sizeBytes   BigInt
+  uploadedBy  String
+  uploadedAt  DateTime @default(now())
+
+  workspace       ProductWorkspace @relation(fields: [workspaceId], references: [id])
+  productVersions ProductVersion[]
+
+  @@index([workspaceId])
+}
+
+model CryptoAsset {
+  id                   String   @id @default(uuid())
+  workspaceId          String
+  keyId                String   // Vault HSM 内的密钥引用（不含材料）
+  keyType              String   // "asymmetric" | "symmetric"
+  purpose              String   // "device-identity" | "ota" | ...
+  label                String?
+  grantedByKeyManagerId String
+  grantedAt            DateTime @default(now())
+
+  workspace ProductWorkspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId])
+}
+
+model DeviceConfig {
+  id                 String   @id @default(uuid())
+  workspaceId        String
+  name               String
+  chipFamily         String
+  secureBootEnabled  Boolean  @default(false)
+  secureDebugConfig  Json     @default("{}")
+  customFields       Json     @default("{}")
+  createdBy          String
+  createdAt          DateTime @default(now())
+
+  workspace       ProductWorkspace @relation(fields: [workspaceId], references: [id])
+  productVersions ProductVersion[]
+
+  @@index([workspaceId])
+}
+
+// ── 产品版本 ───────────────────────────────────
+
+model ProductVersion {
+  id                         String        @id @default(uuid())
+  workspaceId                String
+  versionNumber              String
+  status                     VersionStatus @default(DRAFT)
+  firmwareAssetId            String
+  deviceConfigId             String
+  programmingStationPackageId String?
+  changeNotes                String?
+  createdBy                  String
+  submittedAt                DateTime?
+  approvedBy                 String?
+  approvedAt                 DateTime?
+  rejectionReason            String?
+  createdAt                  DateTime      @default(now())
+
+  workspace      ProductWorkspace  @relation(fields: [workspaceId], references: [id])
+  firmwareAsset  FirmwareAsset     @relation(fields: [firmwareAssetId], references: [id])
+  deviceConfig   DeviceConfig      @relation(fields: [deviceConfigId], references: [id])
+  batches        ProductionBatch[]
+
+  @@unique([workspaceId, versionNumber])
+  @@index([workspaceId, status])
+}
+
+enum VersionStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  DEPRECATED
+}
+
+// ── 生产批次 ───────────────────────────────────
+
+model ProductionBatch {
+  id                    String      @id @default(uuid())
+  workspaceId           String
+  productVersionId      String
+  factoryId             String
+  authorizedQuantity    Int
+  provisionedCount      Int         @default(0)
+  validFrom             DateTime
+  validUntil            DateTime
+  status                BatchStatus @default(CREATED)
+  productionOrderRef    String?
+  createdBy             String
+  createdAt             DateTime    @default(now())
+  authorizationPackageId String?
+  revokedBy             String?
+  revokedAt             DateTime?
+  revokeReason          String?
+
+  workspace       ProductWorkspace       @relation(fields: [workspaceId], references: [id])
+  productVersion  ProductVersion         @relation(fields: [productVersionId], references: [id])
+  factory         Factory                @relation(fields: [factoryId], references: [id])
+  deviceRecords   DeviceProductionRecord[]
+
+  @@index([workspaceId, status])
+  @@index([factoryId, status])
+}
+
+enum BatchStatus {
+  CREATED
+  AUTHORIZED
+  DELIVERED
+  ACTIVE
+  COMPLETED
+  EXPIRED
+  REVOKED
+}
+
+// ── 工厂 & EdgeHSM ─────────────────────────────
+
+model Factory {
+  id                       String   @id @default(uuid())
+  tenantId                 String
+  name                     String
+  location                 String
+  registeredBy             String
+  factoryIdentityCertPem   String?  // 激活后颁发
+  isActivated              Boolean  @default(false)
+  activatedAt              DateTime?
+  createdAt                DateTime @default(now())
+
+  tenant               Tenant               @relation(fields: [tenantId], references: [id])
+  edgeHsms             EdgeHsm[]
+  batches              ProductionBatch[]
+  programmingStations  ProgrammingStation[]
+
+  @@index([tenantId])
+}
+
+model EdgeHsm {
+  id               String       @id @default(uuid())
+  factoryId        String
+  serialNumber     String       @unique
+  firmwareVersion  String
+  identityCertPem  String       // Pre-personalization 时颁发
+  status           EdgeHsmStatus @default(PRE_PERSONALIZED)
+  activatedAt      DateTime?
+  lastSeenAt       DateTime?
+
+  factory Factory @relation(fields: [factoryId], references: [id])
+}
+
+enum EdgeHsmStatus {
+  PRE_PERSONALIZED
+  ACTIVE
+  LOCKED
+  DECOMMISSIONED
+}
+
+model ProgrammingStation {
+  id             String   @id @default(uuid())
+  factoryId      String
+  name           String
+  description    String?
+  channelCount   Int      @default(1)
+  chipFamilies   String[] // 支持的芯片型号
+  status         String   @default("idle")
+  currentBatchId String?
+  channelStatuses Json    @default("[]")
+  registeredAt   DateTime @default(now())
+  lastSeenAt     DateTime @default(now())
+
+  factory      Factory          @relation(fields: [factoryId], references: [id])
+  currentBatch ProductionBatch? @relation(fields: [currentBatchId], references: [id])
+}
+
+// ── 设备生产记录 ────────────────────────────────
+
+model DeviceProductionRecord {
+  id                          String   @id @default(uuid())
+  batchId                     String
+  workspaceId                 String
+  deviceSerialNumber          String
+  chipId                      String
+  firmwareVersion             String
+  firmwareChecksum            String
+  deviceCertificateThumbprint String
+  provisionedKeyIds           String[] // 仅 key ID 引用，无材料
+  factoryId                   String
+  programmingStationId        String?
+  provisioningStarted         DateTime
+  provisioningCompleted       DateTime
+  outcome                     String   // "success" | "failed"
+  failureReason               String?
+  submittedToCloud            Boolean  @default(false)
+
+  batch ProductionBatch @relation(fields: [batchId], references: [id])
+
+  @@index([batchId, outcome])
+  @@index([deviceSerialNumber])
+}
+
+// ── 审计日志（仅追加，不可删除）────────────────
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  action       String
+  actorId      String?
+  tenantId     String?
+  data         Json
+  previousHash String
+  hash         String   @unique
+  timestamp    DateTime @default(now())
+
+  @@index([action, timestamp])
+  @@index([actorId, timestamp])
+}

@@ -1,0 +1,185 @@
+version: "3.9"
+
+services:
+  # ─────────────────────────────────────────
+  # 基础设施
+  # ─────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: obis
+      POSTGRES_PASSWORD: obis_dev
+      POSTGRES_DB: obis
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U obis"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js", "-m", "8222"]
+    ports:
+      - "4222:4222"   # client
+      - "8222:8222"   # monitoring
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: obis_minio
+      MINIO_ROOT_PASSWORD: obis_minio_dev
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  # ─────────────────────────────────────────
+  # 身份认证 (OIDC)
+  # ─────────────────────────────────────────
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/obis
+      KC_DB_USERNAME: obis
+      KC_DB_PASSWORD: obis_dev
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─────────────────────────────────────────
+  # HSM 模拟 (SoftHSM2)
+  # ─────────────────────────────────────────
+  softhsm:
+    build:
+      context: ../../src/vault/hsm
+      dockerfile: Dockerfile.softhsm
+    environment:
+      SOFTHSM2_CONF: /etc/softhsm2.conf
+    ports:
+      - "5657:5657"  # PKCS#11 over TCP (mock)
+    volumes:
+      - softhsm_tokens:/var/lib/softhsm/tokens
+
+  # ─────────────────────────────────────────
+  # OBIS 核心服务
+  # ─────────────────────────────────────────
+  vault-service:
+    build:
+      context: ../../src/vault
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://obis:obis_dev@postgres:5432/obis
+      REDIS_URL: redis://redis:6379
+      NATS_URL: nats://nats:4222
+      KEYCLOAK_URL: http://keycloak:8080
+      SOFTHSM_URL: http://softhsm:5657
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      softhsm:
+        condition: service_started
+
+  product-workspace:
+    build:
+      context: ../../src/product-workspace
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://obis:obis_dev@postgres:5432/obis
+      REDIS_URL: redis://redis:6379
+      NATS_URL: nats://nats:4222
+      VAULT_SERVICE_URL: http://vault-service:3001
+      KEYCLOAK_URL: http://keycloak:8080
+      MINIO_URL: http://minio:9000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - vault-service
+
+  factory-service:
+    build:
+      context: ../../src/factory-service
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://obis:obis_dev@postgres:5432/obis
+      REDIS_URL: redis://redis:6379
+      NATS_URL: nats://nats:4222
+      PRODUCT_WORKSPACE_URL: http://product-workspace:3000
+      KEYCLOAK_URL: http://keycloak:8080
+    ports:
+      - "3002:3002"
+    depends_on:
+      - product-workspace
+
+  # ─────────────────────────────────────────
+  # MQTT Broker (IoT 设备通信)
+  # ─────────────────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    ports:
+      - "1883:1883"   # MQTT
+      - "8883:8883"   # MQTT over TLS
+      - "9002:9001"   # WebSocket
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - ./mosquitto/certs:/mosquitto/certs
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+
+  # ─────────────────────────────────────────
+  # 可观测性
+  # ─────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3030:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+
+volumes:
+  postgres_data:
+  minio_data:
+  softhsm_tokens:
+  mosquitto_data:
+  mosquitto_log:
+  grafana_data:

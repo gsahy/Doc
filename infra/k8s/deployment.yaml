@@ -1,0 +1,269 @@
+# OBIS Platform — Kubernetes Manifests
+# 生产部署：Product Workspace + Vault Service
+
+---
+# Namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: obis
+  labels:
+    app.kubernetes.io/part-of: obis-platform
+
+---
+# ── Product Workspace Deployment ─────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: product-workspace
+  namespace: obis
+  labels:
+    app: product-workspace
+    component: control-plane
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: product-workspace
+  template:
+    metadata:
+      labels:
+        app: product-workspace
+    spec:
+      containers:
+        - name: product-workspace
+          image: snowballtech/obis-product-workspace:latest
+          ports:
+            - containerPort: 3000
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: obis-secrets
+                  key: database-url
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: obis-secrets
+                  key: redis-url
+            - name: VAULT_SERVICE_URL
+              value: "http://vault-service:3001"
+            - name: KEYCLOAK_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: obis-config
+                  key: keycloak-url
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: product-workspace
+  namespace: obis
+spec:
+  selector:
+    app: product-workspace
+  ports:
+    - port: 3000
+      targetPort: 3000
+
+---
+# ── Vault Service Deployment ──────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault-service
+  namespace: obis
+  labels:
+    app: vault-service
+    component: cryptographic-core
+spec:
+  replicas: 3  # 高可用
+  selector:
+    matchLabels:
+      app: vault-service
+  template:
+    metadata:
+      labels:
+        app: vault-service
+    spec:
+      containers:
+        - name: vault-service
+          image: snowballtech/obis-vault:latest
+          ports:
+            - containerPort: 3001
+          env:
+            - name: HSM_PROVIDER
+              value: "cloudhsm"
+            - name: CLOUDHSM_CLUSTER_ARN
+              valueFrom:
+                secretKeyRef:
+                  name: obis-hsm-secrets
+                  key: cluster-arn
+            - name: HSM_PIN
+              valueFrom:
+                secretKeyRef:
+                  name: obis-hsm-secrets
+                  key: hsm-pin
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: obis-secrets
+                  key: database-url
+          volumeMounts:
+            # CloudHSM client config
+            - name: hsm-config
+              mountPath: /opt/cloudhsm/etc
+              readOnly: true
+          resources:
+            requests:
+              memory: "1Gi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "2000m"
+      volumes:
+        - name: hsm-config
+          secret:
+            secretName: cloudhsm-client-config
+      # Vault Service 需要在 HSM 所在 AZ 运行
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values: [vault-service]
+                topologyKey: topology.kubernetes.io/zone
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vault-service
+  namespace: obis
+spec:
+  selector:
+    app: vault-service
+  ports:
+    - port: 3001
+      targetPort: 3001
+
+---
+# ── Ingress ────────────────────────────────────────────
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: obis-ingress
+  namespace: obis
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "512m"  # 固件上传
+spec:
+  tls:
+    - hosts:
+        - api.obis.yourdomain.com
+      secretName: obis-tls
+  rules:
+    - host: api.obis.yourdomain.com
+      http:
+        paths:
+          - path: /api/v1/workspaces
+            pathType: Prefix
+            backend:
+              service:
+                name: product-workspace
+                port:
+                  number: 3000
+          - path: /api/v1/vault
+            pathType: Prefix
+            backend:
+              service:
+                name: vault-service
+                port:
+                  number: 3001
+          - path: /api/v1/kms
+            pathType: Prefix
+            backend:
+              service:
+                name: vault-service
+                port:
+                  number: 3001
+          - path: /api/v1/pki
+            pathType: Prefix
+            backend:
+              service:
+                name: vault-service
+                port:
+                  number: 3001
+
+---
+# ── ConfigMap ──────────────────────────────────────────
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: obis-config
+  namespace: obis
+data:
+  keycloak-url: "https://auth.yourdomain.com"
+  keycloak-realm: "obis"
+  log-level: "info"
+  nats-url: "nats://nats:4222"
+
+---
+# ── HorizontalPodAutoscaler ────────────────────────────
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: product-workspace-hpa
+  namespace: obis
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: product-workspace
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80

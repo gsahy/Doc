@@ -1,0 +1,33 @@
+# OBIS Vault Service & Programming Station — Python 依赖
+# 安装: pip install -r requirements.txt --break-system-packages
+
+# Web Framework
+fastapi==0.111.0
+uvicorn[standard]==0.29.0
+
+# 密码学（核心）
+cryptography==42.0.7
+python-pkcs11==0.7.0   # PKCS#11 HSM 接口 (SoftHSM2 / CloudHSM / Thales)
+
+# 数据验证
+pydantic==2.7.1
+
+# 数据库（Vault 元数据）
+asyncpg==0.29.0
+sqlalchemy[asyncio]==2.0.30
+
+# HTTP 客户端（Factory Agent）
+aiohttp==3.9.5
+
+# 认证（JWT 验证）
+python-jose[cryptography]==3.3.0
+authlib==1.3.0
+
+# 测试
+pytest==8.2.0
+pytest-asyncio==0.23.6
+httpx==0.27.0          # FastAPI TestClient
+
+# 代码质量
+ruff==0.4.4
+mypy==1.10.0

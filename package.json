@@ -1,0 +1,43 @@
+{
+  "name": "iot-demo-project",
+  "version": "0.1.0",
+  "description": "OBIS — OnBoard IoT Security Platform Demo (based on SNOWBALL Technical White Paper v3.2)",
+  "private": true,
+  "workspaces": [
+    "src/product-workspace",
+    "src/vault",
+    "src/factory-service",
+    "src/programming-station",
+    "src/common"
+  ],
+  "scripts": {
+    "dev": "docker compose -f infra/docker/docker-compose.yml up -d",
+    "dev:down": "docker compose -f infra/docker/docker-compose.yml down",
+    "lint": "eslint 'src/**/*.ts'",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "jest --testPathPattern=tests/unit",
+    "test:integration": "jest --testPathPattern=tests/integration",
+    "test:e2e": "jest --testPathPattern=tests/e2e",
+    "demo": "./scripts/demo/run-demo.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.4.0",
+    "jest": "^29.0.0",
+    "ts-jest": "^29.0.0",
+    "eslint": "^8.57.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0"
+  },
+  "keywords": [
+    "iot",
+    "security",
+    "device-provisioning",
+    "pki",
+    "hsm",
+    "obis",
+    "secure-manufacturing"
+  ],
+  "license": "MIT"
+}

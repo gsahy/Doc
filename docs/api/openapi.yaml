@@ -1,0 +1,406 @@
+openapi: "3.1.0"
+info:
+  title: OBIS Platform API
+  version: "1.0.0"
+  description: |
+    OnBoard IoT Security (OBIS) Platform REST API
+
+    基于 SNOWBALL OBIS Technical White Paper v3.2，
+    实现授权驱动的 IoT 设备安全配置平台。
+
+    **核心服务端口：**
+    - Product Workspace: `:3000`
+    - Vault Service:     `:3001`
+    - Factory Service:   `:3002`
+
+    **认证方式：** Bearer Token (Keycloak OIDC JWT)
+
+    **角色体系：**
+    - `tenant-admin` — 租户管理（不可操作密钥/生产）
+    - `key-manager` — 密钥创建与使用权授予
+    - `product-manager` — Workspace 管理、版本审批、批次撤销
+    - `factory-manager` — 工厂注册、Programming Station 管理
+    - `batch-manager` (workspace) — 生产批次创建
+    - `version-manager` (workspace) — 版本提交
+    - `resource-manager` (workspace) — 数字资产管理
+
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Product Workspace (local)
+  - url: http://localhost:3001/api/v1
+    description: Vault Service (local)
+  - url: http://localhost:3002/api/v1
+    description: Factory Service (local)
+
+security:
+  - BearerAuth: []
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ProductWorkspace:
+      type: object
+      properties:
+        id:          { type: string, format: uuid }
+        name:        { type: string }
+        environment: { type: string, enum: [production, testing] }
+        governancePolicy:
+          type: object
+          properties:
+            maxQuantityPerBatch: { type: integer }
+            batchValidityDays:   { type: integer }
+            versionApprovalMode: { type: string, enum: [manual, auto] }
+        createdAt:   { type: string, format: date-time }
+
+    ProductVersion:
+      type: object
+      properties:
+        id:            { type: string, format: uuid }
+        workspaceId:   { type: string, format: uuid }
+        versionNumber: { type: string }
+        status:
+          type: string
+          enum: [draft, pending-approval, approved, rejected, deprecated]
+        firmwareAssetId:  { type: string, format: uuid }
+        cryptoAssetIds:   { type: array, items: { type: string } }
+        deviceConfigId:   { type: string, format: uuid }
+        approvedBy:    { type: string, nullable: true }
+        approvedAt:    { type: string, format: date-time, nullable: true }
+
+    ProductionBatch:
+      type: object
+      properties:
+        id:                 { type: string, format: uuid }
+        workspaceId:        { type: string, format: uuid }
+        productVersionId:   { type: string, format: uuid }
+        factoryId:          { type: string, format: uuid }
+        authorizedQuantity: { type: integer }
+        provisionedCount:   { type: integer }
+        validFrom:          { type: string, format: date-time }
+        validUntil:         { type: string, format: date-time }
+        status:
+          type: string
+          enum: [created, authorized, delivered, active, completed, expired, revoked]
+        productionOrderRef: { type: string, nullable: true }
+
+    DeviceProductionRecord:
+      type: object
+      properties:
+        id:                          { type: string, format: uuid }
+        batchId:                     { type: string, format: uuid }
+        deviceSerialNumber:          { type: string }
+        chipId:                      { type: string }
+        firmwareVersion:             { type: string }
+        deviceCertificateThumbprint: { type: string }
+        outcome:                     { type: string, enum: [success, failed] }
+        provisioningCompleted:       { type: string, format: date-time }
+
+    Error:
+      type: object
+      properties:
+        error:   { type: string }
+        details: { type: string }
+
+paths:
+
+  # ── Product Workspace ─────────────────────────
+
+  /workspaces:
+    post:
+      summary: 创建 Product Workspace
+      description: 需要 `product-manager` 角色
+      tags: [Product Workspace]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, environment, governancePolicy]
+              properties:
+                name:        { type: string }
+                description: { type: string }
+                environment: { type: string, enum: [production, testing] }
+                governancePolicy:
+                  type: object
+                  required: [maxQuantityPerBatch, batchValidityDays, versionApprovalMode]
+                  properties:
+                    maxQuantityPerBatch: { type: integer, minimum: 1 }
+                    batchValidityDays:   { type: integer, minimum: 1, maximum: 365 }
+                    versionApprovalMode: { type: string, enum: [manual, auto] }
+      responses:
+        "201":
+          description: Workspace 创建成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductWorkspace" }
+        "403": { description: Insufficient role }
+
+    get:
+      summary: 列出当前用户可访问的 Workspace
+      tags: [Product Workspace]
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ProductWorkspace" }
+
+  /workspaces/{workspaceId}/versions:
+    post:
+      summary: 创建 Product Version
+      description: 需要 `version-manager` workspace 角色
+      tags: [Product Version]
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [versionNumber, firmwareAssetId, cryptoAssetIds, deviceConfigId]
+              properties:
+                versionNumber:   { type: string }
+                firmwareAssetId: { type: string, format: uuid }
+                cryptoAssetIds:  { type: array, items: { type: string } }
+                deviceConfigId:  { type: string, format: uuid }
+                changeNotes:     { type: string }
+      responses:
+        "201":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductVersion" }
+
+  /workspaces/{workspaceId}/versions/{versionId}/approve:
+    post:
+      summary: 审批 Product Version
+      description: |
+        需要 `product-manager` 角色。
+        审批后该版本可用于 Production Batch 创建。
+      tags: [Product Version]
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: versionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notes: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductVersion" }
+
+  /workspaces/{workspaceId}/batches:
+    post:
+      summary: 创建生产批次授权
+      description: |
+        需要 `batch-manager` workspace 角色。
+        触发 Vault 生成双层加密批次授权包并发送给工厂。
+
+        **约束（平台强制执行）：**
+        - 目标版本必须已审批
+        - 数量不超过 governance policy 限制
+        - 有效期不超过 governance policy 限制
+        - 只能授权给 Batch Manager 自己 tenant 内的工厂
+      tags: [Production Batch]
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productVersionId, factoryId, authorizedQuantity]
+              properties:
+                productVersionId:   { type: string, format: uuid }
+                factoryId:          { type: string, format: uuid }
+                authorizedQuantity: { type: integer, minimum: 1 }
+                validityDays:       { type: integer, minimum: 1 }
+                productionOrderRef: { type: string }
+      responses:
+        "201":
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductionBatch" }
+        "400": { description: Version not approved / Policy violation }
+        "403": { description: Cross-tenant factory unauthorized }
+
+  /workspaces/{workspaceId}/batches/{batchId}/revoke:
+    post:
+      summary: 撤销批次
+      description: |
+        需要 `product-manager` 角色。
+        触发 EdgeHSM 密钥销毁（Section 6.6）。
+      tags: [Production Batch]
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [revoked] }
+                  keysDestructionTriggered: { type: boolean }
+
+  # ── Vault Service ─────────────────────────────
+
+  /kms/keys:
+    post:
+      summary: 创建密钥（Key Manager）
+      description: |
+        在 FIPS 140-3 Level 3 HSM 内生成密钥。
+        密钥永不以明文形式离开 HSM 边界。
+      tags: [KMS]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, algorithm, purpose]
+              properties:
+                name:      { type: string }
+                algorithm: { type: string, enum: [ECDSA_P256, ECDSA_P384, AES_256, AES_128] }
+                purpose:   { type: string, enum: [device-identity-ca, ota-symmetric, content-protection, secure-debug] }
+                extractable:
+                  type: boolean
+                  default: false
+                  description: "生产密钥必须为 false"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  keyId:       { type: string }
+                  extractable: { type: boolean, enum: [false] }
+                  note:        { type: string }
+
+  /pki/certificates/sign:
+    post:
+      summary: 签发设备证书（在 EdgeHSM 执行）
+      description: |
+        接受设备提交的 CSR，在 EdgeHSM 内用授权 CA 密钥签发证书。
+        设备私钥在设备端生成，此接口只接收公钥（CSR）。
+      tags: [PKI]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [csrPem, caId, batchId, deviceSerialNumber]
+              properties:
+                csrPem:               { type: string, description: PEM encoded CSR }
+                caId:                 { type: string }
+                batchId:              { type: string, format: uuid }
+                deviceSerialNumber:   { type: string }
+                validityDays:         { type: integer, default: 3650 }
+                attestationSignature: { type: string, nullable: true }
+                chipCertificatePem:   { type: string, nullable: true }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  certificatePem:      { type: string }
+                  thumbprint:          { type: string }
+                  attestationVerified: { type: boolean }
+
+  # ── Factory Service ───────────────────────────
+
+  /records:
+    post:
+      summary: 提交设备生产记录（Programming Station 调用）
+      tags: [Device Records]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceProductionRecord" }
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:     { type: string }
+                  status: { type: string, enum: [recorded] }
+
+  /records/batch/{batchId}/trust-artifacts:
+    get:
+      summary: 获取 Trust Artifact 包（设备管理平台接入用）
+      description: |
+        对应白皮书 Section 3 Step 7：
+        包含设备身份证书指纹、信任锚点、生产记录等，
+        交接给 OEM 授权的设备管理平台。
+      tags: [Device Records]
+      parameters:
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batchId:         { type: string }
+                  deviceIdentities:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        deviceSerialNumber:          { type: string }
+                        certificateThumbprint:       { type: string }
+                        firmwareVersion:             { type: string }
+                  trustAnchors:    { type: array, items: { type: string } }
+                  metadata:        { type: object }
