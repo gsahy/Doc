@@ -27,6 +27,7 @@ export async function versionRoutes(fastify: FastifyInstance) {
       req: FastifyRequest<{
         Params: { workspaceId: string };
         Body: {
+          moduleId: string;
           versionNumber: string;
           firmwareAssetId: string;
           cryptoAssetIds: string[];

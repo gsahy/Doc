@@ -12,6 +12,9 @@ declare module "fastify" {
   }
 }
 
+/** Re-exported type alias so services can depend on PrismaClient without importing it directly */
+export type Database = PrismaClient;
+
 export const dbPlugin = fp(
   async (fastify: FastifyInstance, opts: { url: string }) => {
     const prisma = new PrismaClient({

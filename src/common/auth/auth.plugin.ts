@@ -12,29 +12,18 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import fp from "fastify-plugin";
 import { TenantRole, WorkspaceRole } from "../models";
 
-// ── 用户 Context 类型扩展 ──────────────────────────
-declare module "fastify" {
-  interface FastifyRequest {
-    user: {
-      id: string;
-      tenantId: string;
-      email: string;
-      tenantRole: TenantRole;
-    };
-  }
-}
-
 // ── OIDC 认证插件 ──────────────────────────────────
+// JWT user types are declared globally in src/common/types/jwt.d.ts
 
 export const authPlugin = fp(async (fastify: FastifyInstance, opts: { keycloakUrl: string; realm: string }) => {
   const jwksUri = `${opts.keycloakUrl}/realms/${opts.realm}/protocol/openid-connect/certs`;
 
   // 注册 JWT 插件（验证 Keycloak 签发的 JWT）
-  await fastify.register(import("@fastify/jwt"), {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await fastify.register(import("@fastify/jwt") as any, {
     secret: { public: jwksUri },
     verify: {
       algorithms: ["RS256"],
-      issuer: `${opts.keycloakUrl}/realms/${opts.realm}`,
     },
   });
 

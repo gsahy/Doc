@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Module 落地改动标注报告 v3.1</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --r:#dc2626;--r-lt:#fef2f2;--r-bd:#fecaca;
+  --y:#d97706;--y-lt:#fffbeb;--y-bd:#fde68a;
+  --g:#16a34a;--g-lt:#dcfce7;--g-bd:#bbf7d0;
+  --b:#2563eb;--b-lt:#dbeafe;--b-bd:#bfdbfe;
+  --p:#7c3aed;--p-lt:#ede9fe;--p-bd:#ddd6fe;
+  --o:#ea580c;--o-lt:#fff7ed;--o-bd:#fed7aa;
+  --slate:#475569;--slate-lt:#f1f5f9;
+  --g9:#0f172a;--g8:#1e293b;--g7:#334155;--g6:#475569;
+  --g5:#64748b;--g4:#94a3b8;--g3:#cbd5e1;--g2:#e2e8f0;
+  --g1:#f1f5f9;--g0:#f8fafc;
+  --font:'Inter',sans-serif;--mono:'IBM Plex Mono',monospace;
+}
+body{font-family:var(--font);background:#eef0f5;color:var(--g7);font-size:13px;line-height:1.5}
+.topbar{background:var(--g9);color:#fff;height:50px;display:flex;align-items:center;padding:0 20px;gap:12px;position:sticky;top:0;z-index:200}
+.tb-brand{font-weight:700;font-size:13px;display:flex;align-items:center;gap:8px}
+.tb-pill{background:var(--b);border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700}
+.tb-ver{background:var(--g);border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700}
+.tb-nav{display:flex;margin-left:auto}
+.tb-tab{padding:0 13px;height:50px;display:flex;align-items:center;font-size:12px;color:rgba(255,255,255,.5);cursor:pointer;border-bottom:2px solid transparent;transition:.12s}
+.tb-tab:hover{color:#fff}
+.tb-tab.active{color:#fff;border-bottom-color:var(--b)}
+.decisions{background:linear-gradient(135deg,#1e3a8a,#312e81);padding:10px 20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.dec-title{font-size:10px;font-weight:700;color:rgba(255,255,255,.5);text-transform:uppercase;letter-spacing:.08em;white-space:nowrap}
+.dec-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.2)}
+.dec-chip .dot{width:7px;height:7px;border-radius:50%;background:#4ade80}
+.legend{background:#fff;border-bottom:1px solid var(--g2);padding:8px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.leg{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--g6)}
+.leg-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+.page{display:none;padding:18px 20px 60px;max-width:1060px;margin:0 auto}
+.page.active{display:block}
+.ph{margin-bottom:14px;padding-bottom:10px;border-bottom:2px solid var(--g2)}
+.ph-title{font-size:17px;font-weight:700;color:var(--g9)}
+.ph-sub{font-size:11px;color:var(--g5);margin-top:2px}
+.ph-counts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.ph-count{padding:2px 10px;border-radius:20px;font-size:11px;font-weight:700}
+
+/* screen mock shell */
+.screen{background:#fff;border:1px solid var(--g2);border-radius:10px;overflow:hidden;margin-bottom:14px}
+.screen-bar{background:var(--g9);color:rgba(255,255,255,.6);padding:7px 14px;font-size:10px;font-family:var(--mono);display:flex;align-items:center;gap:8px}
+.screen-content{padding:14px}
+
+/* annotation wrappers */
+.ann-ok{border:2px dashed var(--g);background:#f0fdf4;border-radius:7px;padding:8px 12px;position:relative;margin-bottom:8px}
+.ann-ok::before{content:attr(data-label);position:absolute;top:-10px;left:8px;background:var(--g);color:#fff;border-radius:3px;padding:1px 7px;font-size:9px;font-weight:700}
+.ann-ok2{border:2px solid var(--g);background:#f0fdf4;border-radius:7px;padding:8px 12px;margin-bottom:6px}
+.ann-skip{border:2px dashed var(--slate);background:var(--slate-lt);border-radius:7px;padding:8px 12px;position:relative;margin-bottom:8px}
+.ann-skip::before{content:attr(data-label);position:absolute;top:-10px;left:8px;background:var(--slate);color:#fff;border-radius:3px;padding:1px 7px;font-size:9px;font-weight:700}
+.ann-prd{border:2px dashed var(--p);background:var(--p-lt);border-radius:7px;padding:8px 12px;position:relative;margin-bottom:8px}
+.ann-prd::before{content:attr(data-label);position:absolute;top:-10px;left:8px;background:var(--p);color:#fff;border-radius:3px;padding:1px 7px;font-size:9px;font-weight:700}
+.ann-new{border:2px dashed var(--b);background:var(--b-lt);border-radius:7px;padding:8px 12px;position:relative;margin-bottom:8px}
+.ann-new::before{content:attr(data-label);position:absolute;top:-10px;left:8px;background:var(--b);color:#fff;border-radius:3px;padding:1px 7px;font-size:9px;font-weight:700}
+
+/* asset block mockups */
+.asset-block{border:1px solid var(--g2);border-radius:7px;margin-bottom:8px;overflow:hidden}
+.asset-head{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;background:var(--g0);border-bottom:1px solid var(--g1)}
+.asset-title{font-size:12px;font-weight:700;color:var(--g9);display:flex;align-items:center;gap:7px}
+.asset-sub{font-size:10px;color:var(--g5);margin-top:1px}
+.asset-sub.module-text{color:var(--g);font-weight:500}
+.asset-sub.chip-text{color:var(--g5)}
+.asset-sub.changed{color:var(--o);text-decoration:line-through}
+
+/* change cards */
+.cc{background:#fff;border:1px solid var(--g2);border-radius:9px;margin-bottom:10px;overflow:hidden}
+.cc-head{display:flex;align-items:center;gap:9px;padding:9px 13px;background:var(--g0);border-bottom:1px solid var(--g1)}
+.cc-num{width:21px;height:21px;border-radius:50%;font-size:10px;font-weight:700;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cc-num.g{background:var(--g)} .cc-num.b{background:var(--b)} .cc-num.p{background:var(--p)}
+.cc-num.o{background:var(--o)} .cc-num.slate{background:var(--slate)}
+.cc-title{font-size:12px;font-weight:600;color:var(--g9)}
+.cc-badge{margin-left:auto;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700}
+.cc-badge.g{background:var(--g-lt);color:var(--g)} .cc-badge.b{background:var(--b-lt);color:var(--b)}
+.cc-badge.p{background:var(--p-lt);color:var(--p)} .cc-badge.o{background:var(--o-lt);color:var(--o)}
+.cc-badge.slate{background:var(--slate-lt);color:var(--slate)}
+.cc-body{padding:11px 13px}
+.cr{display:flex;align-items:flex-start;gap:7px;padding:5px 8px;border-radius:5px;margin-bottom:3px;font-size:11px}
+.cr.ok{background:var(--g-lt)} .cr.info{background:#f0f9ff} .cr.dec{background:var(--slate-lt)}
+.cr code{font-family:var(--mono);background:rgba(0,0,0,.06);padding:1px 5px;border-radius:3px;font-size:10px}
+
+/* Version table */
+.vtbl{width:100%;border-collapse:collapse;font-size:11px}
+.vtbl th{background:var(--g0);padding:6px 10px;text-align:left;font-weight:700;color:var(--g5);border-bottom:2px solid var(--g2);font-size:10px}
+.vtbl td{padding:8px 10px;border-bottom:1px solid var(--g1)}
+.vtbl tr:last-child td{border-bottom:none}
+.mod-a{color:#2563eb;font-weight:600} .mod-b{color:#16a34a;font-weight:600} .mod-c{color:#d97706;font-weight:600}
+.tag{padding:1px 7px;border-radius:4px;font-size:10px;font-weight:700;font-family:var(--mono)}
+.tag-eu{background:#dbeafe;color:#1d4ed8} .tag-asia{background:#fef3c7;color:#92400e}
+.status-ok{background:#dcfce7;color:#16a34a;border-radius:10px;padding:2px 8px;font-size:10px;font-weight:600}
+.status-pend{background:#fffbeb;color:#d97706;border-radius:10px;padding:2px 8px;font-size:10px;font-weight:600}
+.split-btn{display:inline-flex;border:1px solid #2563eb;border-radius:5px;overflow:hidden}
+.split-main{background:#2563eb;color:#fff;padding:4px 11px;font-size:11px;font-weight:600}
+.split-arr{background:#1d4ed8;color:#fff;padding:4px 7px;font-size:10px}
+/* Module tab */
+.mod-tab{display:flex;gap:5px;margin-bottom:12px}
+.mtab{padding:4px 12px;border-radius:5px;font-size:11px;font-weight:600;cursor:default}
+.mtab.active{background:#6366f1;color:#fff}
+.mtab.inactive{border:1px solid var(--g2);color:var(--g5)}
+/* summary table */
+.sum{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;border:1px solid var(--g2);font-size:12px}
+.sum th{background:var(--g0);padding:8px 12px;text-align:left;font-size:11px;font-weight:700;color:var(--g5);border-bottom:2px solid var(--g2)}
+.sum td{padding:8px 12px;border-bottom:1px solid var(--g1);vertical-align:middle}
+.sum tr:last-child td{border:none}
+.tg{padding:1px 7px;border-radius:3px;font-size:10px;font-weight:700}
+.tg-g{background:var(--g-lt);color:var(--g)} .tg-b{background:var(--b-lt);color:var(--b)}
+.tg-p{background:var(--p-lt);color:var(--p)} .tg-s{background:var(--slate-lt);color:var(--slate)}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="tb-brand">
+    <span class="tb-pill">OBIS</span>
+    Module 落地标注报告
+    <span class="tb-ver">v3.1</span>
+  </div>
+  <div class="tb-nav">
+    <div class="tb-tab active" onclick="showPage('decisions',this)">已确认决策</div>
+    <div class="tb-tab" onclick="showPage('overview',this)">Overview</div>
+    <div class="tb-tab" onclick="showPage('assets',this)">Assets</div>
+    <div class="tb-tab" onclick="showPage('version-list',this)">Version 列表</div>
+    <div class="tb-tab" onclick="showPage('create-version',this)">Create Version</div>
+    <div class="tb-tab" onclick="showPage('create-batch',this)">Create Batch</div>
+    <div class="tb-tab" onclick="showPage('dialog',this)">Add Module</div>
+    <div class="tb-tab" onclick="showPage('summary',this)">总览</div>
+  </div>
+</div>
+
+<!-- decisions banner -->
+<div class="decisions">
+  <span class="dec-title">已确认产品决策</span>
+  <span class="dec-chip"><span class="dot"></span>Overview：Tab 切换，单 Module 视角</span>
+  <span class="dec-chip"><span class="dot"></span>Chip Config 标题/副标题不改</span>
+  <span class="dec-chip"><span class="dot"></span>其他资产区块副标题：chip→module（已落地）</span>
+  <span class="dec-chip"><span class="dot"></span>Create Batch：Version 含 Module，无独立 Module 字段</span>
+  <span class="dec-chip"><span class="dot" style="background:#f59e0b"></span>多脚本 Warning → PRD Story S5</span>
+</div>
+
+<div class="legend">
+  <span class="leg"><span class="leg-dot" style="background:var(--g)"></span>已正确落地</span>
+  <span class="leg"><span class="leg-dot" style="background:var(--b)"></span>新增元素</span>
+  <span class="leg"><span class="leg-dot" style="background:var(--slate)"></span>业务决策保留不改</span>
+  <span class="leg"><span class="leg-dot" style="background:var(--p)"></span>PRD 后续跟进</span>
+  <span class="leg"><span class="leg-dot" style="background:var(--o)"></span>Module02.zip 新增落地</span>
+</div>
+
+<!-- ══ DECISIONS ══ -->
+<div class="page active" id="page-decisions">
+  <div class="ph"><div class="ph-title">产品决策确认</div><div class="ph-sub">v3.1 基于业务答复更新，以下决策已确认不再标注为问题</div></div>
+
+  <div class="cc">
+    <div class="cc-head"><div class="cc-num slate">D1</div><div class="cc-title">Overview 架构：Tab 切换，单 Module 视角 — 已确认</div><span class="cc-badge slate">业务决策</span></div>
+    <div class="cc-body">
+      <div class="cr dec"><span>📐</span><span>方案三的"全局并排展示"调整为：<strong>Tab 切换，每次展示单个 Module 的视角</strong>。这是产品侧的主动决策，非设计偏差。</span></div>
+      <div class="cr ok"><span>✅</span><span>Overview 页 Module Tab（Module_A / Module_B / Module_C）已正确落地，符合此决策。</span></div>
+      <div class="cr info"><span>ℹ️</span><span>Batch Management 表格仍跨 Module 展示（不随 Tab 切换），符合需要全局监控批次状态的场景。</span></div>
+    </div>
+  </div>
+
+  <div class="cc">
+    <div class="cc-head"><div class="cc-num slate">D2</div><div class="cc-title">Chip Config 标题及副标题保持不变 — 已确认</div><span class="cc-badge slate">业务决策</span></div>
+    <div class="cc-body">
+      <div class="cr dec"><span>📋</span><span>Chip Config 标题和 <code>Hardware security capabilities and chip-level configuration</code> 副标题<strong>不做修改</strong>，保持原有 chip 语义，体现该区块配置内容与芯片硬件直接相关。</span></div>
+      <div class="cr ok"><span>✅</span><span>Assets.png 和 Version.png（Module02.zip）均确认 Chip Config 标题/副标题保持不变。</span></div>
+    </div>
+  </div>
+
+  <div class="cc">
+    <div class="cc-head"><div class="cc-num o">D3</div><div class="cc-title">其他资产区块副标题 chip → module — Module02.zip 已落地</div><span class="cc-badge o">Module02 落地</span></div>
+    <div class="cc-body">
+      <div class="cr ok"><span>✅</span><span>Key: <code>module-scoped cryptographic keys for secure boot, OTA, and device identity</code></span></div>
+      <div class="cr ok"><span>✅</span><span>Certificates: <code>module-scoped X.509 certificates for device identity and secure communication</code></span></div>
+      <div class="cr ok"><span>✅</span><span>Firmware: <code>Firmware binaries derived from module configs with bound SBOM</code></span></div>
+      <div class="cr ok"><span>✅</span><span>Factory Data: <code>module-scoped production data templates written during manufacturing</code></span></div>
+    </div>
+  </div>
+
+  <div class="cc">
+    <div class="cc-head"><div class="cc-num slate">D4</div><div class="cc-title">Create Batch：Version 与 Module 绑定，无独立 Module 字段 — 已确认</div><span class="cc-badge slate">业务决策</span></div>
+    <div class="cc-body">
+      <div class="cr dec"><span>📋</span><span>由于 Version 与 Module 是 1:1 绑定关系，Create Batch 中选择 Version 时 Module 已隐含确定，<strong>不需要额外的独立 Module 字段</strong>。</span></div>
+      <div class="cr ok"><span>✅</span><span>Version 下拉值为 <code>V1.0.1_ModuleA</code>，含 Module 信息，历史批次为 <code>Batch001_ModuleA</code>，逻辑清晰。</span></div>
+    </div>
+  </div>
+
+  <div class="cc">
+    <div class="cc-head"><div class="cc-num p">D5</div><div class="cc-title">多脚本 Active Warning Banner — 移至 PRD Story S5</div><span class="cc-badge p">PRD 跟进</span></div>
+    <div class="cc-body">
+      <div class="cr info"><span>📌</span><span>多脚本 Active Warning Banner <strong>不在本 annotation 中标注</strong>，已转移至 chip-to-module-prd.md Story S5 作为待开发功能跟进。</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ OVERVIEW ══ -->
+<div class="page" id="page-overview">
+  <div class="ph">
+    <div class="ph-title">Overview 页 — 落地标注</div>
+    <div class="ph-sub">Tab 切换方案已确认，所有改动完全落地</div>
+    <div class="ph-counts">
+      <span class="ph-count" style="background:var(--g-lt);color:var(--g)">✓ 全部已落地</span>
+      <span class="ph-count" style="background:var(--slate-lt);color:var(--slate)">保留：Chip Config 不改</span>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="screen-bar"><span style="opacity:.4">● ● ●</span> Smart Watch Pro Series / Overview</div>
+    <div class="screen-content">
+
+      <!-- Module Tabs - OK -->
+      <div class="ann-ok" data-label="✅ D1 Tab 切换方案已确认落地" style="margin-top:12px">
+        <div class="mod-tab">
+          <div class="mtab active">🔲 Module_A</div>
+          <div class="mtab inactive">Module_B</div>
+          <div class="mtab inactive">Module_C</div>
+        </div>
+        <div style="font-size:12px;font-weight:700;color:var(--g8);margin-bottom:8px">Resource-Module_A <span style="font-size:10px;color:var(--g5);font-weight:400">· Chip_TLSR9268J · Authorized 80,000/100,000</span></div>
+        <!-- Resource cards -->
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-bottom:8px">
+          <div class="asset-block" style="margin:0">
+            <div class="asset-head" style="padding:7px 10px">
+              <div>
+                <div class="asset-title" style="font-size:11px">🔲 Chip Config</div>
+                <div class="asset-sub chip-text" style="font-size:9px">chip-level configuration</div>
+              </div>
+            </div>
+          </div>
+          <div class="asset-block" style="margin:0">
+            <div class="asset-head" style="padding:7px 10px">
+              <div><div class="asset-title" style="font-size:11px">📋 Firmware V1.0.1</div><div class="asset-sub" style="font-size:9px">10 total, 6 active</div></div>
+            </div>
+          </div>
+          <div class="asset-block" style="margin:0">
+            <div class="asset-head" style="padding:7px 10px">
+              <div><div class="asset-title" style="font-size:11px">🗂 Factory Data</div><div class="asset-sub" style="font-size:9px">Data Key: 8</div></div>
+            </div>
+          </div>
+          <div class="asset-block" style="margin:0">
+            <div class="asset-head" style="padding:7px 10px">
+              <div><div class="asset-title" style="font-size:11px">🔑 Keys</div><div class="asset-sub" style="font-size:9px">Active Key: 6</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chip Config note -->
+      <div class="ann-skip" data-label="📋 D2 Chip Config 标题/副标题 — 业务决策保留不改">
+        <div style="font-size:11px;color:var(--slate)">Chip Config 标题 + "chip-level configuration" 副标题 → <strong>保留不变</strong>，体现该区块与芯片硬件直接绑定的语义</div>
+      </div>
+
+      <!-- Production-Ready Version -->
+      <div class="ann-ok" data-label="✅ Production-Ready Version — Module 列 + Split Button 已落地">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <div style="font-size:13px;font-weight:700;color:var(--g8)">Production-Ready Version</div>
+          <div class="split-btn"><span class="split-main">Create Version</span><span class="split-arr">▾</span></div>
+        </div>
+        <table class="vtbl">
+          <thead><tr><th>Version</th><th style="color:var(--g)">✅ Module 列</th><th>Used By</th><th>Created</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>Version 3.2.1</strong> <span class="tag tag-eu">EU</span></td>
+              <td><span class="mod-a">Module_A</span></td>
+              <td><span style="color:#2563eb">3 batches</span></td>
+              <td style="color:var(--g5)">2026-03-30</td>
+              <td><span class="status-ok">✓ Approved</span></td>
+            </tr>
+            <tr>
+              <td><strong>Version 3.2.1</strong> <span class="tag tag-asia">Asia</span></td>
+              <td><span class="mod-b">Module_B</span></td>
+              <td><span style="color:#2563eb">3 batches</span></td>
+              <td style="color:var(--g5)">2026-03-30</td>
+              <td><span class="status-pend">⏳ Pending</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Batch Management -->
+      <div class="ann-ok" data-label="✅ Batch Management — Module 列 + Version 标签 + Split Button 已落地" style="margin-top:10px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <div style="font-size:13px;font-weight:700;color:var(--g8)">Batch Management</div>
+          <div class="split-btn"><span class="split-main">Create Batch</span><span class="split-arr">▾</span></div>
+        </div>
+        <table class="vtbl">
+          <thead><tr><th>Name</th><th>Factory</th><th>Version</th><th style="color:var(--g)">✅ Module</th><th>Progress</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr>
+              <td style="color:#2563eb">Batch001 <span class="tag tag-asia">Asia</span></td>
+              <td style="color:var(--g6)">Shenzhen Fox...</td>
+              <td style="color:#2563eb">Version 3.2.1</td>
+              <td><span class="mod-a">Module_A</span></td>
+              <td style="font-size:10px;color:var(--g5)">32,548/50,000</td>
+              <td><span style="background:#dbeafe;color:#1d4ed8;border-radius:10px;padding:2px 8px;font-size:10px;font-weight:600">In Production</span></td>
+            </tr>
+            <tr>
+              <td style="color:#2563eb">Batch001 <span class="tag tag-asia">Asia</span></td>
+              <td style="color:var(--g6)">Shanghai Peg...</td>
+              <td style="color:#2563eb">Version 3.2.1</td>
+              <td><span class="mod-b">Module_B</span></td>
+              <td style="font-size:10px;color:var(--g5)">32,548/50,000</td>
+              <td><span style="background:#dbeafe;color:#1d4ed8;border-radius:10px;padding:2px 8px;font-size:10px;font-weight:600">In Production</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ ASSETS ══ -->
+<div class="page" id="page-assets">
+  <div class="ph">
+    <div class="ph-title">Assets 页 — 落地标注（Module02.zip 验证）</div>
+    <div class="ph-sub">Module Tab 已落地；副标题文案 Module02.zip 全部完成；Chip Config 标题/副标题保留不改</div>
+    <div class="ph-counts">
+      <span class="ph-count" style="background:var(--g-lt);color:var(--g)">✓ 全部已落地</span>
+      <span class="ph-count" style="background:var(--o-lt);color:var(--o)">+ Module02 新增落地 4处</span>
+      <span class="ph-count" style="background:var(--slate-lt);color:var(--slate)">保留：Chip Config 不改</span>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="screen-bar"><span style="opacity:.4">● ● ●</span> Smart Watch Pro Series / Assets</div>
+    <div class="screen-content">
+      <!-- Header -->
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div style="font-size:14px;font-weight:700;color:var(--g9)">Assets(6) <span style="font-size:11px;font-weight:400;color:var(--g5)">Configure device assets and production tooling modules</span></div>
+        <div class="ann-new" data-label="✅ Add Module 按钮已落地" style="margin:0;padding:5px 12px">
+          <span style="font-size:11px;font-weight:600;color:var(--b)">+ Add Module</span>
+        </div>
+      </div>
+      <!-- Module Tab -->
+      <div class="ann-ok" data-label="✅ D1 Module Tab 切换已落地" style="margin-bottom:10px">
+        <div class="mod-tab" style="margin-bottom:0">
+          <div class="mtab active">🔲 Module_A</div>
+          <div class="mtab inactive">Module_B</div>
+          <div class="mtab inactive">Module_C</div>
+        </div>
+      </div>
+
+      <!-- Chip Config - KEEP -->
+      <div class="ann-skip" data-label="📋 D2 Chip Config 标题+副标题 — 业务决策保留不改">
+        <div class="asset-head" style="background:transparent;padding:0;border:none;display:flex;align-items:center;gap:8px">
+          <span style="font-size:14px">🔲</span>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--slate)">Chip Config <span style="font-size:10px;font-weight:400;color:var(--slate)">(标题保留不改)</span></div>
+            <div style="font-size:10px;color:var(--slate)">Hardware security capabilities and chip-level configuration (副标题保留不改)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Key - CHANGED -->
+      <div class="ann-ok" data-label="✅ Module02 已落地：module-scoped 副标题">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:14px">🔑</span>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--g8)">Key</div>
+            <div class="asset-sub module-text" style="font-size:11px">module-scoped cryptographic keys for secure boot, OTA, and device identity</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Certificates - CHANGED -->
+      <div class="ann-ok" data-label="✅ Module02 已落地：module-scoped 副标题">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:14px">📄</span>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--g8)">Certificates</div>
+            <div class="asset-sub module-text" style="font-size:11px">module-scoped X.509 certificates for device identity and secure communication</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Firmware - CHANGED -->
+      <div class="ann-ok" data-label="✅ Module02 已落地：module configs 副标题">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:14px">📋</span>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--g8)">Firmware</div>
+            <div class="asset-sub module-text" style="font-size:11px">Firmware binaries derived from module configs with bound SBOM</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Factory Data - CHANGED -->
+      <div class="ann-ok" data-label="✅ Module02 已落地：module-scoped 副标题">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span style="font-size:14px">🗂</span>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--g8)">Factory Data</div>
+            <div class="asset-sub module-text" style="font-size:11px">module-scoped production data templates written during manufacturing</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ VERSION LIST ══ -->
+<div class="page" id="page-version-list">
+  <div class="ph">
+    <div class="ph-title">Version 列表页 — 落地标注</div>
+    <div class="ph-sub">全部改动完全落地，无遗留</div>
+    <div class="ph-counts"><span class="ph-count" style="background:var(--g-lt);color:var(--g)">✓ 全部已落地</span></div>
+  </div>
+  <div class="screen">
+    <div class="screen-bar"><span style="opacity:.4">● ● ●</span> Smart Watch Pro Series / Version</div>
+    <div class="screen-content">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div style="font-size:11px;color:var(--g5)">🔍 Search &nbsp; Filter ▾ &nbsp; <span style="background:var(--b-lt);color:var(--b);border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600">Sort-2</span> &nbsp; Reset</div>
+        <div class="ann-ok" data-label="✅ Split Button 已落地" style="margin:0;padding:4px 8px">
+          <div class="split-btn"><span class="split-main">Create Version</span><span class="split-arr">▾</span></div>
+        </div>
+      </div>
+      <div class="ann-ok" data-label="✅ Module 列 + Filter 全部已落地">
+        <table class="vtbl">
+          <thead>
+            <tr>
+              <th>Version</th>
+              <th style="color:var(--g)">Module ✅</th>
+              <th>Used By</th>
+              <th>Created Time</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><span style="color:#2563eb">V3.2.1</span> <span class="tag tag-eu">EU</span></td><td><span class="mod-a">Module_A</span></td><td><span style="color:#2563eb">3 batches</span></td><td style="color:var(--g5)">2026-02-28</td><td><span class="status-ok">● Approved</span></td></tr>
+            <tr><td><span style="color:#2563eb">V3.2.1</span> <span class="tag tag-asia">Asia</span></td><td><span class="mod-b">Module_B</span></td><td><span style="color:#2563eb">3 batches</span></td><td style="color:var(--g5)">2026-02-28</td><td><span class="status-ok">● Approved</span></td></tr>
+            <tr><td><span style="color:#2563eb">V3.2.1</span> <span class="tag tag-eu">EU</span></td><td><span class="mod-a">Module_A</span></td><td><span style="color:#2563eb">3 batches</span></td><td style="color:var(--g5)">2026-02-28</td><td><span class="status-ok">● Approved</span></td></tr>
+            <tr><td><span style="color:#2563eb">V3.2.1</span> <span class="tag tag-asia">Asia</span></td><td><span class="mod-c">Module_C</span></td><td><span style="color:#2563eb">3 batches</span></td><td style="color:var(--g5)">2026-02-28</td><td><span class="status-ok">● Approved</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CREATE VERSION ══ -->
+<div class="page" id="page-create-version">
+  <div class="ph">
+    <div class="ph-title">Create Version 页 — 落地标注（Module02.zip 验证）</div>
+    <div class="ph-sub">Select Module 字段 + 全部 module-scoped 副标题已落地；Chip Config 标题/副标题保留不改</div>
+    <div class="ph-counts">
+      <span class="ph-count" style="background:var(--g-lt);color:var(--g)">✓ 全部已落地</span>
+      <span class="ph-count" style="background:var(--o-lt);color:var(--o)">+ Module02 副标题 4处</span>
+      <span class="ph-count" style="background:var(--slate-lt);color:var(--slate)">保留：Chip Config 不改</span>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="screen-bar"><span style="opacity:.4">● ● ●</span> Smart Watch Pro Series / Create Version</div>
+    <div class="screen-content">
+      <div style="font-size:13px;font-weight:700;margin-bottom:10px;color:var(--g9)">Create Version</div>
+      <!-- Header fields row -->
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:12px">
+        <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px">Name *</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g4)">Please enter</div></div>
+        <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px">Regions</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g4)">Please enter</div></div>
+        <div class="ann-ok" data-label="✅ Select Module 字段已落地" style="margin:0;padding:7px">
+          <div style="font-size:10px;color:var(--g);margin-bottom:3px;font-weight:700">Select Module *</div>
+          <div style="border:1px solid var(--g-bd);border-radius:4px;padding:6px 9px;font-size:11px;color:var(--g8);background:#fff">Please select ▾</div>
+        </div>
+        <div class="ann-ok" data-label="✅ Copy from history Module 已落地" style="margin:0;padding:7px">
+          <div style="font-size:10px;color:var(--g);margin-bottom:3px;font-weight:700">Copy from history Module</div>
+          <div style="border:1px solid var(--g-bd);border-radius:4px;padding:6px 9px;font-size:11px;color:var(--g8);background:#fff">V3.2.1 · Module_A ▾</div>
+        </div>
+      </div>
+
+      <!-- Chip Config - KEEP -->
+      <div class="ann-skip" data-label="📋 D2 Chip Config 标题+副标题 — 业务决策保留不改">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span>🔲</span>
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--slate)">Chip Config <span style="font-size:10px;font-weight:400">(保留不改)</span></div>
+            <div style="font-size:10px;color:var(--slate)">Hardware security capabilities and chip-level configuration (保留不改)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Key module-scoped -->
+      <div class="ann-ok" data-label="✅ Module02 已落地：module-scoped">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span>🔑</span><div><div style="font-size:12px;font-weight:700;color:var(--g8)">Key</div><div class="asset-sub module-text">module-scoped cryptographic keys for secure boot, OTA, and device identity</div></div>
+        </div>
+      </div>
+      <!-- Certificates -->
+      <div class="ann-ok" data-label="✅ Module02 已落地：module-scoped">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span>📄</span><div><div style="font-size:12px;font-weight:700;color:var(--g8)">Certificates</div><div class="asset-sub module-text">module-scoped X.509 certificates for device identity and secure communication</div></div>
+        </div>
+      </div>
+      <!-- Firmware -->
+      <div class="ann-ok" data-label="✅ Module02 已落地：module configs">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span>📋</span><div><div style="font-size:12px;font-weight:700;color:var(--g8)">Firmware</div><div class="asset-sub module-text">Firmware binaries derived from module configs with bound SBOM</div></div>
+        </div>
+      </div>
+      <!-- Factory Data -->
+      <div class="ann-ok" data-label="✅ Module02 已落地：module-scoped">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span>🗂</span><div><div style="font-size:12px;font-weight:700;color:var(--g8)">Factory Data</div><div class="asset-sub module-text">module-scoped production data templates written during manufacturing</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ CREATE BATCH ══ -->
+<div class="page" id="page-create-batch">
+  <div class="ph">
+    <div class="ph-title">Create Batch（Create Manufacturing）页 — 落地标注</div>
+    <div class="ph-sub">Version 含 Module 信息（业务决策）；多脚本 Warning 移至 PRD</div>
+    <div class="ph-counts">
+      <span class="ph-count" style="background:var(--g-lt);color:var(--g)">✓ 已落地改动</span>
+      <span class="ph-count" style="background:var(--slate-lt);color:var(--slate)">保留：无独立 Module 字段</span>
+      <span class="ph-count" style="background:var(--p-lt);color:var(--p)">PRD：多脚本 Warning → S5</span>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="screen-bar"><span style="opacity:.4">● ● ●</span> Smart Watch Pro Series / Create Manufacturing</div>
+    <div class="screen-content">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:12px">
+        <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px">Name *</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g4)">Please enter</div></div>
+        <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px">Order Number</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g4)">Please enter</div></div>
+        <!-- Version with Module info - OK per decision -->
+        <div class="ann-ok" data-label="✅ D4 Version 含 Module，符合绑定关系决策" style="margin:0;padding:7px">
+          <div style="font-size:10px;color:var(--g);margin-bottom:3px;font-weight:700">Version *</div>
+          <div style="border:1px solid var(--g-bd);border-radius:4px;padding:6px 9px;font-size:11px;color:var(--g8);background:#fff">V1.0.1_ModuleA ▾</div>
+        </div>
+        <div class="ann-ok" data-label="✅ 历史批次含 Module 名已落地" style="margin:0;padding:7px">
+          <div style="font-size:10px;color:var(--g);margin-bottom:3px;font-weight:700">Copy from history batch</div>
+          <div style="border:1px solid var(--g-bd);border-radius:4px;padding:6px 9px;font-size:11px;color:var(--g8);background:#fff">Batch001_ModuleA ▾</div>
+        </div>
+      </div>
+      <!-- No independent Module field - decision note -->
+      <div class="ann-skip" data-label="📋 D4 业务决策：无独立 Module 字段，Version 已含 Module 信息">
+        <div style="font-size:11px;color:var(--slate)">Version 与 Module 1:1 绑定，选择 Version（如 <code style="font-family:var(--mono);font-size:10px">V1.0.1_ModuleA</code>）即已确定 Module，无需独立 Module 字段</div>
+      </div>
+      <!-- Multi-script warning note -->
+      <div class="ann-prd" data-label="📋 D5 多脚本 Warning Banner → PRD Story S5 跟进">
+        <div style="font-size:11px;color:var(--p)">多脚本 Active Warning Banner 未在此版本实现，已转至 PRD Story S5（P1 优先级）作为独立开发任务</div>
+      </div>
+      <!-- Advanced Info -->
+      <div style="background:var(--g0);border:1px solid var(--g2);border-radius:7px;padding:12px;margin-top:8px">
+        <div style="font-size:12px;font-weight:700;color:var(--g8);margin-bottom:8px">Advanced Information</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+          <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px">Batch Volume *</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g4)">Please enter</div></div>
+          <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px">Factory Selection *</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g4)">Please select ▾</div></div>
+          <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px">Expiry Date *</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g4)">Please enter</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ ADD MODULE DIALOG ══ -->
+<div class="page" id="page-dialog">
+  <div class="ph">
+    <div class="ph-title">Add Module 弹窗 — 落地标注</div>
+    <div class="ph-sub">完整新增功能，符合 chip-vs-module-binding-analysis.md 架构设计</div>
+    <div class="ph-counts"><span class="ph-count" style="background:var(--b-lt);color:var(--b)">+ 新增功能全部落地</span></div>
+  </div>
+  <div style="max-width:440px">
+    <div class="ann-new" data-label="✅ 新增功能：Add Module 弹窗完整落地">
+      <div style="background:#fff;border-radius:10px;border:1px solid var(--g2);padding:16px 18px;box-shadow:0 4px 12px rgba(0,0,0,.08)">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--g1)">
+          <div style="width:34px;height:34px;background:#6366f1;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:16px">🔲</div>
+          <div><div style="font-size:13px;font-weight:700;color:var(--g9)">Add Module</div><div style="font-size:11px;color:var(--g5)">Select and configure a chip for this workspace</div></div>
+        </div>
+        <div style="margin-bottom:10px"><div style="font-size:10px;color:var(--g5);margin-bottom:4px;font-weight:600">Name</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g4)">Enter value</div></div>
+        <div style="background:var(--g-lt);border-radius:5px;padding:7px 10px;margin-bottom:10px;display:flex;align-items:center;gap:8px">
+          <div style="width:14px;height:14px;background:#6366f1;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:8px;color:#fff">✓</div>
+          <span style="font-size:12px;font-weight:600;color:var(--g8)">Add Chip</span>
+          <span style="font-size:10px;color:var(--g);margin-left:auto">Module 绑定芯片，符合分析文档</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px">
+          <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px;font-weight:600">Vendor *</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g8);display:flex;justify-content:space-between">Telink <span>▾</span></div></div>
+          <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px;font-weight:600">Series *</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g8);display:flex;justify-content:space-between">TLSR 92X <span>▾</span></div></div>
+          <div><div style="font-size:10px;color:var(--g5);margin-bottom:4px;font-weight:600">Part *</div><div style="border:1px solid var(--g2);border-radius:5px;padding:7px 10px;font-size:12px;color:var(--g8);display:flex;justify-content:space-between">TLSR 9268J <span>▾</span></div></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px"><button style="padding:7px 14px;border-radius:5px;border:1px solid var(--g2);background:#fff;font-size:12px;cursor:pointer">Cancel</button><button style="padding:7px 14px;border-radius:5px;background:#6366f1;color:#fff;border:none;font-size:12px;font-weight:600">Confirm</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ SUMMARY ══ -->
+<div class="page" id="page-summary">
+  <div class="ph"><div class="ph-title">改动点总览 v3.1</div><div class="ph-sub">基于 Module.zip + Module02.zip + 产品决策答复 最终状态</div></div>
+  <table class="sum">
+    <thead><tr><th>页面</th><th>改动点</th><th>类型</th><th>最终状态</th></tr></thead>
+    <tbody>
+      <tr><td>Overview</td><td>Module Tab 切换（已确认为正式方案）</td><td><span class="tg tg-g">已确认决策</span></td><td>✅ 完全落地</td></tr>
+      <tr><td>Overview</td><td>Production-Ready Version Module 列 + Split Button</td><td><span class="tg tg-g">落地</span></td><td>✅ 完全落地</td></tr>
+      <tr><td>Overview</td><td>Batch Management Module 列 + Split Button</td><td><span class="tg tg-g">落地</span></td><td>✅ 完全落地</td></tr>
+      <tr><td>Overview / Assets / Create Version</td><td>Chip Config 标题/副标题保持不变</td><td><span class="tg tg-s">业务决策</span></td><td>✅ 确认保留</td></tr>
+      <tr><td>Assets / Create Version</td><td>Key / Certificates / Firmware / Factory Data 副标题 chip→module</td><td><span class="tg" style="background:#fff7ed;color:#ea580c">Module02 落地</span></td><td>✅ Module02 已落地</td></tr>
+      <tr><td>Assets</td><td>Module Tab + Add Module 按钮</td><td><span class="tg tg-g">落地</span></td><td>✅ 完全落地</td></tr>
+      <tr><td>Version 列表</td><td>Module 列 + Split Button + Filter</td><td><span class="tg tg-g">落地</span></td><td>✅ 完全落地</td></tr>
+      <tr><td>Create Version</td><td>Select Module 字段 + Copy from history Module</td><td><span class="tg tg-g">落地</span></td><td>✅ 完全落地</td></tr>
+      <tr><td>Create Batch</td><td>Version 含 Module 信息（V1.0.1_ModuleA），无独立 Module 字段</td><td><span class="tg tg-s">业务决策</span></td><td>✅ 确认符合</td></tr>
+      <tr><td>Create Batch</td><td>多脚本 Active Warning Banner</td><td><span class="tg tg-p">PRD S5</span></td><td>📋 PRD Story S5 跟进</td></tr>
+      <tr><td>Add Module 弹窗</td><td>Name + Vendor/Series/Part 三级芯片选择</td><td><span class="tg tg-b">新增落地</span></td><td>✅ 完全落地</td></tr>
+      <tr><td>Device</td><td>Module 列（新增）</td><td><span class="tg tg-b">新增落地</span></td><td>✅ 完全落地</td></tr>
+      <tr><td>全局</td><td>Module 色点系统（蓝/绿/橙）</td><td><span class="tg tg-g">落地</span></td><td>✅ 全页面一致</td></tr>
+      <tr><td>PRD 待跟进</td><td>Assets All Modules 全览入口</td><td><span class="tg tg-p">PRD S6</span></td><td>📋 P2 后续跟进</td></tr>
+      <tr><td>PRD 待跟进</td><td>Create Version Module 未选 Empty State</td><td><span class="tg tg-p">PRD S7</span></td><td>📋 P2 后续跟进</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+function showPage(id,el){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tb-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  if(el)el.classList.add('active');
+}
+</script>
+</body>
+</html>

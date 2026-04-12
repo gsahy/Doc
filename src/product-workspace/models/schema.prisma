@@ -64,6 +64,7 @@ model ProductWorkspace {
 
   tenant          Tenant           @relation(fields: [tenantId], references: [id])
   members         WorkspaceMember[]
+  modules         Module[]          // Chip → Module 化：每个 Workspace 可有多个 Module
   firmwareAssets  FirmwareAsset[]
   cryptoAssets    CryptoAsset[]
   deviceConfigs   DeviceConfig[]
@@ -99,7 +100,36 @@ enum WorkspaceRole {
   NORMAL_MEMBER
 }
 
-// ── 数字资产 ───────────────────────────────────
+// ── 产品模组 Module（Chip → Module 化改造，PDR-MOD-001/004）──────
+// 每个 Module 代表产品中的一个功能模组（如 BLE 模组、Wi-Fi 模组）
+// Module 绑定一颗或多颗芯片；资产（Firmware / Key / Config）以 Module 为粒度组织
+// 白皮书 §4.3.1: chip security settings 是资产子集，Module 是资产组织的语义单元
+
+model Module {
+  id           String   @id @default(uuid())
+  workspaceId  String
+  name         String                          // 产品语义名（如 "Module_A"，OEM 定义）
+  description  String?
+  // 绑定芯片信息（技术约束层，可变）
+  chipVendor   String?                         // 如 "Telink" / "Espressif" / "Silicon Labs"
+  chipSeries   String?                         // 如 "TLSR 92X" / "EFR32MG2x"
+  chipPart     String?                         // 如 "TLSR 9268J" / "EFR32MG24B"
+  // 色点标识（用于 UI 全局色点系统）
+  colorToken   String   @default("blue")       // "blue" | "green" | "orange" | ...
+  sortOrder    Int      @default(0)            // Tab 排序（按创建时间，BR-S1-04）
+  createdBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workspace       ProductWorkspace  @relation(fields: [workspaceId], references: [id])
+  productVersions ProductVersion[]
+  deviceConfigs   DeviceConfig[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, sortOrder])
+}
+
+
 
 model FirmwareAsset {
   id          String   @id @default(uuid())
@@ -136,8 +166,9 @@ model CryptoAsset {
 model DeviceConfig {
   id                 String   @id @default(uuid())
   workspaceId        String
+  moduleId           String?                         // 关联 Module（Chip → Module 化改造）
   name               String
-  chipFamily         String
+  chipFamily         String                          // 保留：Chip Config 区块与芯片直接绑定（PDR-MOD-002）
   secureBootEnabled  Boolean  @default(false)
   secureDebugConfig  Json     @default("{}")
   customFields       Json     @default("{}")
@@ -145,6 +176,7 @@ model DeviceConfig {
   createdAt          DateTime @default(now())
 
   workspace       ProductWorkspace @relation(fields: [workspaceId], references: [id])
+  module          Module?          @relation(fields: [moduleId], references: [id])  // Module 绑定（PDR-MOD-004）
   productVersions ProductVersion[]
 
   @@index([workspaceId])
@@ -155,6 +187,8 @@ model DeviceConfig {
 model ProductVersion {
   id                         String        @id @default(uuid())
   workspaceId                String
+  moduleId                   String        // Module 绑定（1:1，PDR-MOD-004）
+  // Version 1:1 绑定 Module：选择 Version 即确定 Module，Create Batch 无需独立 Module 字段
   versionNumber              String
   status                     VersionStatus @default(DRAFT)
   firmwareAssetId            String
@@ -169,12 +203,13 @@ model ProductVersion {
   createdAt                  DateTime      @default(now())
 
   workspace      ProductWorkspace  @relation(fields: [workspaceId], references: [id])
+  module         Module            @relation(fields: [moduleId], references: [id])  // Module 绑定
   firmwareAsset  FirmwareAsset     @relation(fields: [firmwareAssetId], references: [id])
   deviceConfig   DeviceConfig      @relation(fields: [deviceConfigId], references: [id])
   batches        ProductionBatch[]
 
-  @@unique([workspaceId, versionNumber])
-  @@index([workspaceId, status])
+  @@unique([workspaceId, moduleId, versionNumber])  // 同 Module 下版本号唯一
+  @@index([workspaceId, moduleId, status])
 }
 
 enum VersionStatus {
