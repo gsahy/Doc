@@ -9,12 +9,14 @@ import type { ProductVersion, VersionStatus } from "../../common/models";
 
 interface CreateVersionInput {
   workspaceId: string;
+  moduleId: string;            // Chip → Module 化（PDR-MOD-004）：Version 1:1 绑定 Module
   versionNumber: string;
   firmwareAssetId: string;
   cryptoAssetIds: string[];
   deviceConfigId: string;
   programmingStationPackageId?: string;
   changeNotes?: string;
+  copyFromVersionId?: string;  // Copy from history Module（同 moduleId 的历史版本）
   createdBy: string;
 }
 
@@ -22,19 +24,32 @@ export class VersionService {
   constructor(private db: Database, private audit: AuditLogger) {}
 
   async create(input: CreateVersionInput): Promise<ProductVersion> {
-    // 检查版本号在该 workspace 内唯一
+    // 校验：Module 存在且属于该 Workspace
+    const module = await this.db.module.findFirst({
+      where: { id: input.moduleId, workspaceId: input.workspaceId },
+    });
+    if (!module) {
+      throw new Error(`Module ${input.moduleId} not found in workspace ${input.workspaceId}`);
+    }
+
+    // 校验：版本号在该 Workspace + Module 组合内唯一（同一 Module 下版本号不重复）
     const existing = await this.db.productVersion.findFirst({
-      where: { workspaceId: input.workspaceId, versionNumber: input.versionNumber },
+      where: {
+        workspaceId: input.workspaceId,
+        moduleId: input.moduleId,
+        versionNumber: input.versionNumber,
+      },
     });
     if (existing) {
       throw new Error(
-        `Version ${input.versionNumber} already exists in this workspace. Create a new version number.`
+        `Version ${input.versionNumber} already exists for module ${module.name}. Create a new version number.`
       );
     }
 
     const version = await this.db.productVersion.create({
       data: {
         workspaceId: input.workspaceId,
+        moduleId: input.moduleId,
         versionNumber: input.versionNumber,
         status: "DRAFT",
         firmwareAssetId: input.firmwareAssetId,
@@ -48,6 +63,8 @@ export class VersionService {
     await this.audit.record("VERSION_CREATED", {
       versionId: version.id,
       workspaceId: input.workspaceId,
+      moduleId: input.moduleId,
+      moduleName: module.name,
       versionNumber: input.versionNumber,
       actorId: input.createdBy,
     });

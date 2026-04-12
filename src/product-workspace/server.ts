@@ -14,6 +14,7 @@ import Fastify from "fastify";
 import fastifyJwt from "@fastify/jwt";
 import fastifyMultipart from "@fastify/multipart";
 import { workspaceRoutes } from "./api/workspace.routes";
+import { moduleRoutes } from "./api/module.routes";   // Chip → Module 化（PDR-MOD-001/004）
 import { assetRoutes } from "./api/asset.routes";
 import { versionRoutes } from "./api/version.routes";
 import { batchRoutes } from "./api/batch.routes";
@@ -37,6 +38,7 @@ server.register(auditPlugin);
 
 // ── 路由 ──────────────────────────────────────
 server.register(workspaceRoutes, { prefix: "/api/v1/workspaces" });
+server.register(moduleRoutes,    { prefix: "/api/v1/workspaces" }); // Module CRUD + 脚本冲突检测
 server.register(assetRoutes,     { prefix: "/api/v1/workspaces" });
 server.register(versionRoutes,   { prefix: "/api/v1/workspaces" });
 server.register(batchRoutes,     { prefix: "/api/v1/workspaces" });

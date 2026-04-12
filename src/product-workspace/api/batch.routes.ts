@@ -24,6 +24,11 @@ export async function batchRoutes(fastify: FastifyInstance) {
    * POST /workspaces/:workspaceId/batches
    * 创建生产批次授权（Batch Manager）
    *
+   * Chip → Module 化（PDR-MOD-004）：
+   *   - Batch 通过 productVersionId 隐含 moduleId（Version 1:1 绑定 Module）
+   *   - 前端 Create Batch 时选择 Version（如 "V1.0.1_ModuleA"），无需独立 moduleId 字段
+   *   - 后端从 productVersion.moduleId 自动获取 Module 信息并写入 audit log
+   *
    * 流程：
    * 1. 验证目标版本已审批
    * 2. 检查 governance policy 约束（数量/有效期）
