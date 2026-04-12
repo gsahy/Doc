@@ -145,7 +145,7 @@ export class ModuleService {
 
     // 聚合各 Module 的版本/批次统计（Overview 卡片用）
     const enriched = await Promise.all(
-      modules.map(async (mod) => {
+      modules.map(async (mod: (typeof modules)[number]) => {
         const [activeVersionCount, activeBatchCount] = await Promise.all([
           this.db.productVersion.count({
             where: { moduleId: mod.id, status: "APPROVED" },
@@ -193,7 +193,7 @@ export class ModuleService {
       .filter(([, scripts]) => scripts.length >= 2)
       .map(([scriptType, scripts]) => ({
         scriptType,
-        scripts: scripts.map((s) => ({
+        scripts: scripts.map((s: (typeof activeScripts)[number]) => ({
           id: s.id,
           name: s.name,
           version: s.version,

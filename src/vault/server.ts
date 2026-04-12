@@ -48,6 +48,9 @@ server.get("/health", async () => ({
   timestamp: new Date().toISOString(),
 }));
 
+/** Builder export for integration tests */
+export function buildVaultApp() { return server; }
+
 const start = async () => {
   try {
     await server.listen({ port: 3001, host: "0.0.0.0" });

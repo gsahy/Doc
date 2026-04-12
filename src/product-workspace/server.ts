@@ -50,6 +50,9 @@ server.get("/health", async () => ({
   timestamp: new Date().toISOString(),
 }));
 
+/** Builder export for integration tests */
+export function buildProductWorkspaceApp() { return server; }
+
 const start = async () => {
   try {
     await server.listen({ port: 3000, host: "0.0.0.0" });

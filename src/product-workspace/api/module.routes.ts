@@ -11,10 +11,10 @@
  *          多脚本冲突检测（S5 Warning Banner，BR-S5-02）
  */
 
-import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { ModuleService } from "../services/module.service";
-import { requireWorkspaceRole, requireTenantRole } from "../../common/auth/role-guard";
-import { WorkspaceRole, TenantRole } from "../../common/models";
+import { requireWorkspaceRole } from "../../common/auth/role-guard";
+import { WorkspaceRole } from "../../common/models";
 import type { CreateModuleDto, UpdateModuleDto } from "../models/dto";
 
 export async function moduleRoutes(fastify: FastifyInstance) {
@@ -23,21 +23,11 @@ export async function moduleRoutes(fastify: FastifyInstance) {
   /**
    * POST /workspaces/:workspaceId/modules
    * 创建 Module（Resource Manager 或 Product Manager）
-   *
-   * 对应 Add Module 弹窗（Dialog.png）：
-   *   - Name（产品语义）
-   *   - Add Chip → Vendor / Series / Part 三级选择
    */
-  fastify.post(
+  fastify.post<{ Params: { workspaceId: string }; Body: CreateModuleDto }>(
     "/:workspaceId/modules",
     { preHandler: requireWorkspaceRole(WorkspaceRole.RESOURCE_MANAGER) },
-    async (
-      req: FastifyRequest<{
-        Params: { workspaceId: string };
-        Body: CreateModuleDto;
-      }>,
-      reply: FastifyReply
-    ) => {
+    async (req, reply) => {
       const { workspaceId } = req.params;
       const { name, description, chipVendor, chipSeries, chipPart, colorToken } = req.body;
 
@@ -61,13 +51,10 @@ export async function moduleRoutes(fastify: FastifyInstance) {
    * 列出所有 Module（按 sortOrder 升序，BR-S1-04）
    * 含 activeVersionCount / activeBatchCount 聚合统计（Overview Tab 卡片用）
    */
-  fastify.get(
+  fastify.get<{ Params: { workspaceId: string } }>(
     "/:workspaceId/modules",
     { preHandler: requireWorkspaceRole(WorkspaceRole.NORMAL_MEMBER) },
-    async (
-      req: FastifyRequest<{ Params: { workspaceId: string } }>,
-      reply: FastifyReply
-    ) => {
+    async (req, reply) => {
       const modules = await svc.list(req.params.workspaceId);
       return reply.send({ modules });
     }
@@ -76,18 +63,11 @@ export async function moduleRoutes(fastify: FastifyInstance) {
   /**
    * PATCH /workspaces/:workspaceId/modules/:moduleId
    * 更新 Module（芯片绑定变更产生 audit log，缓解 R3 风险）
-   * 注：chipPart 变更建议经 Product Manager 审批（见 BR-S7-03 类似逻辑）
    */
-  fastify.patch(
+  fastify.patch<{ Params: { workspaceId: string; moduleId: string }; Body: UpdateModuleDto }>(
     "/:workspaceId/modules/:moduleId",
     { preHandler: requireWorkspaceRole(WorkspaceRole.RESOURCE_MANAGER) },
-    async (
-      req: FastifyRequest<{
-        Params: { workspaceId: string; moduleId: string };
-        Body: UpdateModuleDto;
-      }>,
-      reply: FastifyReply
-    ) => {
+    async (req, reply) => {
       const { workspaceId, moduleId } = req.params;
       const updated = await svc.update({
         moduleId,
@@ -103,18 +83,12 @@ export async function moduleRoutes(fastify: FastifyInstance) {
    * DELETE /workspaces/:workspaceId/modules/:moduleId
    * 删除 Module（仅当无关联 Version、Asset 时允许）
    */
-  fastify.delete(
+  fastify.delete<{ Params: { workspaceId: string; moduleId: string } }>(
     "/:workspaceId/modules/:moduleId",
     { preHandler: requireWorkspaceRole(WorkspaceRole.RESOURCE_MANAGER) },
-    async (
-      req: FastifyRequest<{
-        Params: { workspaceId: string; moduleId: string };
-      }>,
-      reply: FastifyReply
-    ) => {
+    async (req, reply) => {
       const { workspaceId, moduleId } = req.params;
 
-      // 前置校验：Module 下无 ProductVersion
       const versionCount = await fastify.db.productVersion.count({
         where: { workspaceId, moduleId },
       });
@@ -138,19 +112,11 @@ export async function moduleRoutes(fastify: FastifyInstance) {
   /**
    * GET /workspaces/:workspaceId/modules/:moduleId/scripts/active-conflict
    * 多脚本冲突检测（Story S5 Warning Banner，BR-S5-02）
-   *
-   * 调用时机：Create Batch 页面，Version onChange 后异步调用（BR-S5-01）
-   * 响应：{ hasConflict: boolean, conflictingScripts: [...] }
    */
-  fastify.get(
+  fastify.get<{ Params: { workspaceId: string; moduleId: string } }>(
     "/:workspaceId/modules/:moduleId/scripts/active-conflict",
     { preHandler: requireWorkspaceRole(WorkspaceRole.NORMAL_MEMBER) },
-    async (
-      req: FastifyRequest<{
-        Params: { workspaceId: string; moduleId: string };
-      }>,
-      reply: FastifyReply
-    ) => {
+    async (req, reply) => {
       const { workspaceId, moduleId } = req.params;
       const result = await svc.checkScriptConflict(workspaceId, moduleId);
       return reply.send(result);
